@@ -72,6 +72,7 @@ X_test = combined.iloc[len(df_train):]
 
 * Após a codificação da coluna `color`, o DataFrame `combined` é fatiado de volta ao seu estado original utilizando o tamanho de `df_train` como ponto de corte.
 * O script finaliza imprimindo os novos formatos de `X_train` e `X_test` e exibindo uma prévia dos dados prontos para alimentar o algoritmo `RandomForestClassifier`.
+
 ---
 
 ## 7. Análise Exploratória dos Dados (EDA)
@@ -108,7 +109,7 @@ df_train.describe()
 
 ### 7.3 Distribuição da variável-alvo
 
-A distribuição de `type` foi representada em um gráfico de barras (`sns.countplot`) com quantidade e percentual de cada classe, e em uma tabela de frequências:
+Complementando a visualização gráfica (`sns.countplot`), foi gerada uma tabela detalhada contendo a contagem absoluta e o percentual exato de cada classe no conjunto de treinamento:
 
 | Classe | Quantidade | Percentual (%) |
 | ------ | ---------- | -------------- |
@@ -116,23 +117,29 @@ A distribuição de `type` foi representada em um gráfico de barras (`sns.count
 | Goblin | 125 | 33,69 |
 | Ghost | 117 | 31,54 |
 
-As três classes estão praticamente balanceadas.
+Os números confirmam que o dataset possui um **bom equilíbrio entre as classes**, com diferenças mínimas entre a classe majoritária (*Ghoul*) e a minoritária (*Ghost*).
 
 **Decisões de modelagem:**
 * A acurácia, métrica oficial do desafio, é adequada, pois nenhuma classe domina o conjunto.
-* Não foram usadas técnicas de reamostragem (SMOTE, subamostragem) nem pesos por classe.
+* Não foram necessárias técnicas agressivas de reamostragem (como *oversampling*, SMOTE ou subamostragem) nem pesos por classe neste momento.
 * A validação cruzada é **estratificada**, para manter as proporções das classes em cada fold, o que importa em uma base tão pequena.
 
 ### 7.4 Atributos numéricos por classe
 
-Para `bone_length`, `rotting_flesh`, `hair_length` e `has_soul` foram gerados:
+Para investigar o poder discriminativo das variáveis contínuas (`bone_length`, `rotting_flesh`, `hair_length` e `has_soul`), foram gerados:
 
-* **Gráficos de densidade (KDE) por classe** (`sns.kdeplot` com `hue='type'` e `common_norm=False`), para comparar o formato das distribuições e a sobreposição entre classes;
+* **Gráficos de densidade (KDE) por classe** (`sns.kdeplot` com `hue='type'` e `common_norm=False`), normalizando cada curva de forma independente para comparar o formato das distribuições e a sobreposição entre classes sem distorções causadas pelas pequenas diferenças de tamanho entre elas;
 * **Boxplots por classe** (`sns.boxplot`), para comparar medianas, dispersão e valores extremos.
 
-Essas figuras indicam quais atributos separam melhor cada par de classes e quais se sobrepõem, o que permite antecipar as confusões que aparecerão nas matrizes de confusão dos modelos.
+**Principais observações:**
 
-*(Completar com as observações das figuras: quais atributos mais distinguem cada classe e quais pares de classes se sobrepõem.)*
+* **`hair_length` e `has_soul`:** Apresentam a separação mais evidente entre as classes. Criaturas da classe *Ghost* concentram-se fortemente em valores mais baixos para ambos os atributos, enquanto *Ghoul* predomina nos valores mais elevados.
+* **`bone_length`:** Também auxilia na distinção, mostrando que *Ghosts* tendem a ter ossos mais curtos em comparação aos *Ghouls*, com os *Goblins* ocupando uma faixa intermediária.
+* **`rotting_flesh`:** Apresenta maior sobreposição entre as curvas, embora *Ghosts* demonstrem uma leve tendência a valores mais altos de decomposição em relação às demais criaturas.
+
+**Decisões de modelagem:**
+* Como os atributos numéricos demonstram padrões distintos e não lineares de separação entre as classes (com destaque para `hair_length` e `has_soul`), modelos baseados em árvores de decisão (como o *Random Forest*) são fortes candidatos para capturar essas fronteiras de decisão.
+* A criação de atributos de interação (como proporções ou produtos entre `hair_length` e `has_soul`) pode ser explorada na etapa de *Feature Engineering*, além de antecipar possíveis confusões entre *Goblins* e as demais classes nas matrizes de confusão.
 
 ### 7.5 Escala e valores extremos
 
@@ -142,13 +149,13 @@ for atributo in atributos:
     print(f"{atributo}: {len(fora_intervalo)} valores fora de [0, 1]")
 ```
 
-* Todos os atributos numéricos estão no intervalo [0, 1]: nenhum valor fora dele foi encontrado.
-* Os desvios-padrão são parecidos entre os atributos (de 0,133 em `bone_length` a 0,176 em `has_soul`).
+* Todos os atributos numéricos estão no intervalo $[0, 1]$: nenhum valor fora dele foi encontrado.
+* Os desvios-padrão são parecidos entre os atributos (de $0,133$ em `bone_length` a $0,176$ em `has_soul`).
 * Os boxplots mostram alguns pontos extremos, mas nenhum valor impossível.
 
 **Decisões de modelagem:**
 * **Nenhum registro foi removido.** Com apenas 371 exemplos, cada linha removida é uma perda relevante, e os pontos extremos não representam erros de medição.
-* Mesmo com os dados já em [0, 1], os modelos sensíveis a escala (regressão logística, SVM, k-NN, redes neurais) recebem um `StandardScaler` dentro do pipeline, que centraliza e iguala a variância dos atributos. Para modelos de árvore, a escala não altera as divisões e foi dispensada.
+* Mesmo com os dados já em $[0, 1]$, os modelos sensíveis a escala (regressão logística, SVM, k-NN, redes neurais) recebem um `StandardScaler` dentro do pipeline, que centraliza e iguala a variância dos atributos. Para modelos de árvore, a escala não altera as divisões e foi dispensada.
 
 ---
 
@@ -190,7 +197,7 @@ cv_interno = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)
 * **Semente fixa (`SEED = 42`):** todas as técnicas são avaliadas exatamente nas mesmas divisões, e os resultados são reproduzíveis.
 
 **Justificativas:**
-* Com 371 exemplos, cada fold de validação tem cerca de 74 exemplos; um único acerto ou erro muda a acurácia em mais de 1 ponto percentual. As repetições reduzem essa variabilidade e permitem reportar média ± desvio-padrão confiáveis.
+* Com 371 exemplos, cada fold de validação tem cerca de 74 exemplos; um único acerto ou erro muda a acurácia em mais de 1 ponto percentual. As repetições reduzem essa variabilidade e permitem reportar média $\pm$ desvio-padrão confiáveis.
 * Na validação aninhada, os dados usados para medir o desempenho nunca foram usados para escolher os hiperparâmetros. Assim, a acurácia reportada não fica otimista, e o ranking público do Kaggle nunca é usado para escolher hiperparâmetros.
 
 ### 8.3 Função de avaliação
@@ -248,10 +255,10 @@ treinar_e_submeter('00_baseline_majoritaria', baseline)
 
 | Medida | Valor |
 | ------ | ----- |
-| Validação (média ± dp) | *(preencher com a saída de `avaliar`)* |
+| Validação (média $\pm$ dp) | *(preencher com a saída de `avaliar`)* |
 | Kaggle — pontuação pública | 0,32325 |
 | Kaggle — pontuação privada | 0,32325 |
 | Data da submissão | 28/11/2026 |
 
-* A pontuação no Kaggle equivale à proporção de Ghouls no conjunto de teste (0,32325 × 529 = 171 exemplos). Isso confirma que o arquivo de submissão está no formato correto e que o alvo foi definido corretamente.
-* A validação do baseline deve ficar perto de 0,35, a proporção de Ghouls no treino (34,77%). A diferença para o Kaggle vem de a classe Ghoul ser um pouco menos frequente no teste (32,3%), uma pequena diferença de distribuição entre treino e teste.
+* A pontuação no Kaggle equivale à proporção de Ghouls no conjunto de teste ($0,32325 \times 529 = 171$ exemplos). Isso confirma que o arquivo de submissão está no formato correto e que o alvo foi definido corretamente.
+* A validação do baseline deve ficar perto de $0,35$, a proporção de Ghouls no treino ($34,77\%$). A diferença para o Kaggle vem de a classe Ghoul ser um pouco menos frequente no teste ($32,3\%$), uma pequena diferença de distribuição entre treino e teste.
